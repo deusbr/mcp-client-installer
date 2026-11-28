@@ -14,7 +14,7 @@ Extracted from [`deusbr/lume`](https://github.com/deusbr/lume) ([`lib/connectors
 Many MCP setup scripts overwrite `claude_desktop_config.json` or `~/.claude.json` blindly, breaking formatting, dropping unrelated servers, or clobbering manual user flags. `mcp-client-installer` prevents that by:
 
 1. **Atomic Writes:** Writes to a temporary sibling file (`0600`) and renames atomically, preventing partial/corrupted JSON or TOML files.
-2. **SHA-256 Drift Detection:** Hashes the installed entry and refuses to overwrite or delete it if the user manually customized it later.
+2. **SHA-256 Drift Detection:** Hashes the installed entry and refuses to overwrite or delete it if the user manually customized it later. For TOML, formatting-only changes (CRLF/LF line endings, trailing blank lines, or new tables added after the entry) are not treated as edits, and the file's original line-ending style is preserved.
 3. **Reversible Backups & Rollback:** Preserves the prior entry and raw file backup in a pluggable state store (compatible with encrypted vaults such as Electron `safeStorage`).
 4. **Symlink & Size Safety:** Rejects symlinks and malformed or oversized (> 2 MB) config files before parsing.
 5. **Zero Dependencies:** Uses only built-in Node.js modules (`node:fs`, `node:path`, `node:os`, `node:crypto`).

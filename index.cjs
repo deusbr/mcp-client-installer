@@ -107,7 +107,8 @@ function tomlSections(text, serverName) {
   for (const line of lines) {
     const header = line.trim().match(/^\[([^\]]+)\]/);
     if (header) {
-      const owned = ownedRe.test(header[1]);
+      // TOML allows whitespace around table keys: `[ mcp_servers.demo ]`.
+      const owned = ownedRe.test(header[1].trim());
       if (start >= 0 && !owned) {
         ranges.push([start, offset]);
         start = -1;
@@ -127,15 +128,51 @@ function getTomlSection(text, serverName) {
     .join('');
 }
 
+/**
+ * Normalizes a TOML section for drift comparison: line endings (CRLF -> LF) and
+ * trailing blank lines are formatting, not user edits. Non-empty sections end with
+ * exactly one LF, so hashes recorded by earlier versions stay valid.
+ * @param {string} section
+ * @returns {string}
+ */
+function normalizeTomlSection(section) {
+  const body = String(section || '').replace(/\r\n/g, '\n').trimEnd();
+  return body ? body + '\n' : '';
+}
+
 function replaceTomlSection(text, serverName, entry) {
   let out = text;
   for (const [start, end] of tomlSections(text, serverName).reverse()) {
     out = out.slice(0, start) + out.slice(end);
   }
   if (entry) {
-    out = out.trimEnd() + (out.trim() ? '\n\n' : '') + entry.trimEnd() + '\n';
+    // Preserve the file's line-ending style instead of mixing LF into CRLF files.
+    const eol = /\r\n/.test(text) ? '\r\n' : '\n';
+    const body = normalizeTomlSection(entry).trimEnd().replace(/\n/g, eol);
+    out = out.trimEnd() + (out.trim() ? eol + eol : '') + body + eol;
   }
   return out;
+}
+
+/**
+ * Parses a tracked JSON client config, with actionable errors for missing or broken files.
+ * @param {string} text
+ * @param {string} filename
+ */
+function parseTrackedJson(text, filename) {
+  if (!text.trim()) {
+    throw new Error(`Tracked MCP client configuration file is missing or empty: ${filename}`);
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Tracked MCP client configuration file contains invalid JSON: ${filename}`);
+  }
+  if (!data || Array.isArray(data) || typeof data !== 'object') {
+    throw new Error('Incompatible MCP configuration structure.');
+  }
+  return data;
 }
 
 function formatTomlEntry(serverName, definition) {
@@ -224,7 +261,7 @@ class ClientInstaller {
     if (client.format === 'toml') {
       previous = getTomlSection(text, serverName);
       installed = formatTomlEntry(serverName, definition);
-      if (prior && prior.path === client.path && hashValue(previous) !== prior.installedHash) {
+      if (prior && prior.path === client.path && hashValue(normalizeTomlSection(previous)) !== prior.installedHash) {
         throw new Error('Existing MCP entry was modified outside this installer. Review it before reinstalling.');
       }
       next = replaceTomlSection(text, serverName, installed);
@@ -281,12 +318,12 @@ class ClientInstaller {
 
     if (record.format === 'toml') {
       const current = getTomlSection(text, serverName);
-      if (hashValue(current) !== record.installedHash) {
+      if (hashValue(normalizeTomlSection(current)) !== record.installedHash) {
         throw new Error('MCP entry was modified manually; removal aborted to preserve user edits.');
       }
       next = replaceTomlSection(text, serverName, record.previous || '');
     } else {
-      const data = JSON.parse(text);
+      const data = parseTrackedJson(text, record.path);
       if (hashValue(data.mcpServers?.[serverName]) !== record.installedHash) {
         throw new Error('MCP entry was modified manually; removal aborted to preserve user edits.');
       }
@@ -315,5 +352,6 @@ module.exports = {
   readConfigSafe,
   tomlSections,
   getTomlSection,
-  replaceTomlSection
+  replaceTomlSection,
+  normalizeTomlSection
 };

@@ -103,3 +103,4 @@ export function readConfigSafe(filename: string): string;
 export function tomlSections(text: string, serverName: string): Array<[number, number]>;
 export function getTomlSection(text: string, serverName: string): string;
 export function replaceTomlSection(text: string, serverName: string, entry?: string): string;
+export function normalizeTomlSection(section: string): string;

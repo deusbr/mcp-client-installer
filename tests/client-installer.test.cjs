@@ -14,7 +14,8 @@ const {
   readConfigSafe,
   tomlSections,
   getTomlSection,
-  replaceTomlSection
+  replaceTomlSection,
+  normalizeTomlSection
 } = require('../index.cjs');
 
 function makeTempDir() {
@@ -180,6 +181,110 @@ test('readConfigSafe rejects oversized files and non-file targets', () => {
     const bigFile = path.join(dir, 'big.json');
     fs.writeFileSync(bigFile, Buffer.alloc(2 * 1024 * 1024 + 1, ' '));
     assert.throws(() => readConfigSafe(bigFile), /Invalid or oversized/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function makeTomlInstaller(tomlFile) {
+  return new ClientInstaller({
+    serverName: 'demo',
+    definition: { command: 'node', args: ['server.cjs'] },
+    clients: [{ id: 'codex', name: 'Codex', format: 'toml', path: tomlFile }]
+  });
+}
+
+test('TOML remove succeeds after a new section is appended below the tracked entry', async () => {
+  const dir = makeTempDir();
+  try {
+    const tomlFile = path.join(dir, 'config.toml');
+    fs.writeFileSync(tomlFile, 'model = "gpt-5"\n');
+    const installer = makeTomlInstaller(tomlFile);
+    await installer.install({ clientId: 'codex' });
+
+    // Codex (or the user) appends a profile after our entry: not a drift of our section.
+    fs.appendFileSync(tomlFile, '\n[profiles.fast]\nmodel = "gpt-5-mini"\n');
+
+    await installer.install({ clientId: 'codex' });
+    await installer.remove({ clientId: 'codex' });
+    const finalToml = fs.readFileSync(tomlFile, 'utf8');
+    assert.equal(getTomlSection(finalToml, 'demo'), '');
+    assert.match(finalToml, /\[profiles\.fast\]\nmodel = "gpt-5-mini"/);
+    assert.match(finalToml, /^model = "gpt-5"/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('TOML drift check ignores CRLF conversion and preserves CRLF line endings', async () => {
+  const dir = makeTempDir();
+  try {
+    const tomlFile = path.join(dir, 'config.toml');
+    fs.writeFileSync(tomlFile, 'model = "gpt-5"\r\n\r\n[mcp_servers.other]\r\ncommand = "python"\r\n');
+    const installer = makeTomlInstaller(tomlFile);
+    await installer.install({ clientId: 'codex' });
+
+    const installed = fs.readFileSync(tomlFile, 'utf8');
+    assert.equal(/(^|[^\r])\n/.test(installed), false, 'installer must not mix LF into a CRLF file');
+
+    // A Windows editor rewriting the same content must not count as a manual edit.
+    fs.writeFileSync(tomlFile, installed.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n'));
+    await installer.remove({ clientId: 'codex' });
+    const finalToml = fs.readFileSync(tomlFile, 'utf8');
+    assert.equal(getTomlSection(finalToml, 'demo'), '');
+    assert.match(finalToml, /\[mcp_servers\.other\]/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('TOML drift protection still blocks real edits inside the tracked section', async () => {
+  const dir = makeTempDir();
+  try {
+    const tomlFile = path.join(dir, 'config.toml');
+    const installer = makeTomlInstaller(tomlFile);
+    await installer.install({ clientId: 'codex' });
+    const text = fs.readFileSync(tomlFile, 'utf8');
+    fs.writeFileSync(tomlFile, text.replace('server.cjs', 'server.cjs", "--debug'));
+    await assert.rejects(() => installer.remove({ clientId: 'codex' }), /modified manually/);
+    await assert.rejects(() => installer.install({ clientId: 'codex' }), /modified outside/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('tomlSections recognizes headers with whitespace inside brackets', () => {
+  const sample = '[ mcp_servers.demo ]\ncommand = "node"\n\n[mcp_servers.keep]\ncommand = "echo"\n';
+  assert.equal(tomlSections(sample, 'demo').length, 1);
+  const updated = replaceTomlSection(sample, 'demo', '');
+  assert.equal(getTomlSection(updated, 'demo'), '');
+  assert.match(updated, /\[mcp_servers\.keep\]/);
+});
+
+test('normalizeTomlSection keeps hashes from earlier versions valid', () => {
+  const entry = '[mcp_servers.demo]\ncommand = "node"\nargs = []\n';
+  assert.equal(normalizeTomlSection(entry), entry);
+  assert.equal(normalizeTomlSection(entry.replace(/\n/g, '\r\n') + '\r\n\r\n'), entry);
+  assert.equal(normalizeTomlSection(''), '');
+});
+
+test('JSON remove reports a clear error when the tracked file is missing or invalid', async () => {
+  const dir = makeTempDir();
+  try {
+    const configFile = path.join(dir, 'cursor.json');
+    const installer = new ClientInstaller({
+      serverName: 'demo',
+      definition: { command: 'node' },
+      clients: [{ id: 'cursor', name: 'Cursor', format: 'json', path: configFile }]
+    });
+    await installer.install({ clientId: 'cursor' });
+
+    fs.unlinkSync(configFile);
+    await assert.rejects(() => installer.remove({ clientId: 'cursor' }), /missing or empty/);
+
+    fs.writeFileSync(configFile, '{ not json');
+    await assert.rejects(() => installer.remove({ clientId: 'cursor' }), /invalid JSON/);
+    assert.equal(installer.status()[0].installed, true, 'tracking state is kept after a failed remove');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

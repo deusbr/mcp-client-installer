@@ -1,6 +1,6 @@
 {
   "name": "mcp-client-installer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-dependency, SHA-256 drift-safe atomic MCP server config installer & rollback utility for Claude Desktop, Claude Code, Cursor, and TOML/JSON MCP clients.",
   "main": "index.cjs",
   "types": "index.d.ts",
