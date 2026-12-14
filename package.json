@@ -1,11 +1,14 @@
 {
   "name": "mcp-client-installer",
-  "version": "1.0.1",
-  "description": "Zero-dependency, SHA-256 drift-safe atomic MCP server config installer & rollback utility for Claude Desktop, Claude Code, Cursor, and TOML/JSON MCP clients.",
+  "version": "1.1.0",
+  "description": "Zero-dependency, SHA-256 drift-safe atomic MCP server config installer, CLI & rollback utility for Claude Desktop, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, and VS Code.",
   "main": "index.cjs",
   "types": "index.d.ts",
+  "bin": {
+    "mcp-client-installer": "./bin/mcp-client-installer.cjs"
+  },
   "scripts": {
-    "check": "node --check index.cjs && node --check tests/client-installer.test.cjs",
+    "check": "node --check index.cjs && node --check bin/mcp-client-installer.cjs && node --check tests/client-installer.test.cjs",
     "test": "node --test tests/client-installer.test.cjs"
   },
   "license": "MIT",
@@ -22,6 +25,9 @@
     "claude-desktop",
     "cursor",
     "codex",
+    "gemini-cli",
+    "antigravity",
+    "vscode",
     "atomic-write",
     "sha256"
   ],
@@ -31,6 +37,7 @@
   "files": [
     "index.cjs",
     "index.d.ts",
+    "bin/mcp-client-installer.cjs",
     "README.md",
     "LICENSE"
   ]
