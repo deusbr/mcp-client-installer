@@ -623,6 +623,55 @@ test('CLI and ClientInstaller support multiple servers per client, multiple conf
   }
 });
 
+test('CLI status scopes tracked installations and existence to the selected config file', () => {
+  const dir = makeTempDir();
+  try {
+    const stateFile = path.join(dir, 'state.json');
+    const first = path.join(dir, 'first.json');
+    const second = path.join(dir, 'second.json');
+    const missing = path.join(dir, 'missing.json');
+    for (const [configFile, name] of [[first, 'alpha'], [second, 'beta']]) {
+      execFileSync(process.execPath, [
+        CLI_PATH, 'install', '--client', 'custom', '--config-file', configFile,
+        '--state-file', stateFile, '--name', name, '--command', 'node'
+      ]);
+    }
+
+    const statusArgs = [CLI_PATH, 'status', '--client', 'custom', '--state-file', stateFile];
+    const status = (args) => JSON.parse(execFileSync(process.execPath, [...statusArgs, ...args, '--json'], {
+      encoding: 'utf8'
+    })).clients;
+
+    const [scoped] = status(['--config-file', second]);
+    assert.equal(scoped.path, second);
+    assert.equal(scoped.exists, true);
+    assert.equal(scoped.installed, true);
+    assert.equal(scoped.installedPath, second);
+    assert.deepEqual(scoped.installedServers, [{ serverName: 'beta', path: second }]);
+
+    const [absent] = status(['--config-file', missing]);
+    assert.equal(absent.path, missing);
+    assert.equal(absent.exists, false);
+    assert.equal(absent.installed, false);
+    assert.deepEqual(absent.installedServers, []);
+    assert.equal(
+      execFileSync(process.execPath, [...statusArgs, '--config-file', second], { encoding: 'utf8' }).trim(),
+      `custom\tjson\tinstalled\t${second}`
+    );
+
+    const [all] = status([]);
+    assert.deepEqual(all.installedServers.map(({ serverName }) => serverName).sort(), ['alpha', 'beta']);
+    assert.throws(
+      () => execFileSync(process.execPath, [CLI_PATH, 'status', '--config-file', second, '--state-file', stateFile], {
+        stdio: 'pipe'
+      }),
+      (err) => err.status === 1 && /--client is required/.test(err.stderr.toString())
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('large config (~1.7 MB) keeps state compact and allows status, verify, and remove; oversized state is rejected', () => {
   const dir = makeTempDir();
   try {

@@ -22,7 +22,7 @@ function printHelp() {
       'mcp-client-installer - SHA-256 drift-safe atomic MCP config installer',
       '',
       'Usage:',
-      '  mcp-client-installer status [--client <id>] [--state-file <path>] [--json]',
+      '  mcp-client-installer status [--client <id> [--config-file <path>]] [--state-file <path>] [--json]',
       '  mcp-client-installer install --client <id> --name <server> --command <cmd> [--arg <val>...] [--env KEY=VAL...] [--config-file <path>] [--root-key <key>] [--state-file <path>] [--json]',
       '  mcp-client-installer verify --client <id> [--name <server>] [--config-file <path>] [--state-file <path>] [--json]',
       '  mcp-client-installer remove --client <id> [--name <server>] [--config-file <path>] [--state-file <path>] [--json]',
@@ -135,11 +135,15 @@ async function main(argv = process.argv.slice(2)) {
   });
 
   if (opts.commandName === 'status') {
-    const allItems = installer.status();
-    if (opts.clientId && !allItems.some((item) => item.id === opts.clientId)) {
+    if (opts.configFile && !opts.clientId) {
+      throw new Error('--client is required when using --config-file with "status".');
+    }
+    const target = opts.configFile ? { clientId: opts.clientId, configFile: opts.configFile } : undefined;
+    const allItems = installer.status(target);
+    const items = allItems.filter((item) => !opts.clientId || item.id === opts.clientId);
+    if (opts.clientId && items.length === 0) {
       throw new Error(`Unsupported MCP client: ${opts.clientId}`);
     }
-    const items = allItems.filter((item) => !opts.clientId || item.id === opts.clientId);
     if (opts.json) {
       process.stdout.write(JSON.stringify({ stateFile: opts.stateFile, clients: items }, null, 2) + '\n');
     } else {

@@ -116,7 +116,7 @@ export class ClientInstaller {
   clients: McpClientDescriptor[];
 
   constructor(options: ClientInstallerOptions);
-  status(): ClientStatus[];
+  status(target?: { clientId: KnownClientId | string; configFile: string }): ClientStatus[];
   locate(input: { clientId: string; configFile?: string; rootKey?: string }): McpClientDescriptor & { path: string };
   install(input: InstallInput): Promise<InstallResult>;
   verify(input: VerifyInput): VerifyResult;

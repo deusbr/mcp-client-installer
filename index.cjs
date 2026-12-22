@@ -523,11 +523,16 @@ class ClientInstaller {
     this.clients = clients;
   }
 
-  status() {
+  status(target) {
+    const clients = target ? [this.locate(target)] : this.clients;
+    const scopedPath = target ? normalizeStatePath(clients[0].path) : null;
     const saved = this.stateStore.get() || {};
     const tracked = collectTrackedRecords(saved);
-    return this.clients.map((client) => {
-      const matches = tracked.filter((entry) => entry.clientId === client.id);
+    return clients.map((client) => {
+      const matches = tracked.filter((entry) =>
+        entry.clientId === client.id &&
+        (scopedPath === null || normalizeStatePath(entry.record.path) === scopedPath)
+      );
       const primary = matches[0]?.record;
       return {
         id: client.id,

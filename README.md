@@ -69,6 +69,9 @@ await installer.remove({ clientId: 'claude-code' });
 # List detected client configs and install status
 node bin/mcp-client-installer.cjs status --json
 
+# Check file existence and tracked installations in one config
+node bin/mcp-client-installer.cjs status --client custom --config-file /abs/path/to/config.json --json
+
 # Install an MCP server atomically with persisted SHA-256 tracking
 node bin/mcp-client-installer.cjs install \
   --client vscode \
