@@ -19,6 +19,22 @@ Many MCP setup scripts overwrite `claude_desktop_config.json`, `~/.claude.json`,
 4. **Security Hardening:** Rejects symlinks, malformed or oversized (> 2 MB) config files, and prototype-pollution keys (`__proto__`, `constructor`, `prototype`).
 5. **Zero Dependencies:** Uses only built-in Node.js modules (`node:fs`, `node:path`, `node:os`, `node:crypto`).
 
+## Installation
+
+Requires Node.js >= 18. Install from GitHub:
+
+```bash
+npm install github:deusbr/mcp-client-installer
+```
+
+Or clone the repository and run the CLI directly, with no dependencies to install:
+
+```bash
+git clone https://github.com/deusbr/mcp-client-installer.git
+cd mcp-client-installer
+node bin/mcp-client-installer.cjs --help
+```
+
 ## Supported Clients
 
 | Client ID | Client | Format | Default Path |
@@ -37,7 +53,7 @@ Many MCP setup scripts overwrite `claude_desktop_config.json`, `~/.claude.json`,
 ```javascript
 const path = require('node:path');
 const os = require('node:os');
-const { ClientInstaller, createFileStateStore } = require('./index.cjs');
+const { ClientInstaller, createFileStateStore } = require('mcp-client-installer'); // or require('./index.cjs') inside a clone
 
 const installer = new ClientInstaller({
   serverName: 'my-mcp-server',
@@ -86,6 +102,16 @@ node bin/mcp-client-installer.cjs verify --client vscode
 # Roll back / remove safely
 node bin/mcp-client-installer.cjs remove --client vscode
 ```
+
+The CLI records SHA-256 state in `~/.mcp-client-installer/state.json` by default; override it with `--state-file <path>`. Add `--json` to any command for machine-readable output.
+
+### Exit Codes
+
+| Code | Meaning |
+| :--- | :--- |
+| `0` | Success, `--help`, or `--version` |
+| `1` | Error (invalid arguments, unsupported client, unsafe or unreadable config) |
+| `2` | `verify` found drift: the tracked entry was manually edited after install |
 
 ## Origin & Ecosystem
 
